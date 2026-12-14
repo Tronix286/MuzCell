@@ -9,6 +9,8 @@ Bit8u		TYPEDEF		BYTE
 
 Bitu		TYPEDEF		WORD
 
+Bit8s		TYPEDEF		SBYTE
+
 false		EQU		0t
 true		EQU		1t
 
@@ -59,5 +61,8 @@ MPU401_ReadData		PROTO		@proto_6
 
 @proto_7		TYPEDEF		PROTO C :Bitu
 MPU401_WriteData		PROTO		@proto_7
+
+@proto_8		TYPEDEF		PROTO C 
+MIDI_VibratoUpdate		PROTO		@proto_8
 
 ; End of file export.h

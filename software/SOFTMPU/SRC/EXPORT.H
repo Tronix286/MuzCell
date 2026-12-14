@@ -33,6 +33,7 @@
 
 typedef unsigned char Bit8u;
 typedef unsigned int Bitu;
+typedef signed char Bit8s;
 
 typedef enum bool {false = 0,true = 1} bool;
 typedef enum EventID {MPU_EVENT,RESET_DONE,EOI_HANDLER,NUM_EVENTS} EventID;
@@ -56,6 +57,8 @@ Bitu MPU401_ReadData(void);
 void MPU401_WriteData(Bitu val);
 
 void _fastcall mcellReset(void);
+
+void MIDI_VibratoUpdate(void);
 
 #define EXPORT_H
 #endif

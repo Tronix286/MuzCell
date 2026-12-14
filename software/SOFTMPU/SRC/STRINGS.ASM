@@ -28,18 +28,18 @@ Header          DB              0DAh
                 DB              0C4h,0C4h,0C4h,0C4h,0C4h,0C4h,0C4h,0C4h,0C4h,0C4h
                 DB              0C4h,0C4h,0C4h,0C4h,0C4h,0C4h,0C4h,0C4h,0C4h,0C4h
                 DB              0C4h,0C4h,0C4h,0C4h,0C4h,0C4h,0C4h,0C4h,0C4h,0C4h,0C4h,0C4h,0C4h
-                DB              0C4h,0BFh,0Dh,0Ah
-                DB              0B3h,'SoftMPU 1.91.M ',0FEh,' Software MPU-401 Emulator  ',0B3h,0Dh,0Ah
-                DB              0B3h,'                                            ',0B3h,0Dh,0Ah
-                DB              0B3h,'Copyright (C) 2022 Tronix (MuzCell version) ',0B3h,0Dh,0Ah
-                DB              0B3h,'Copyright (C) 2013-2014  bjt, elianda       ',0B3h,0Dh,0Ah
-                DB              0B3h,'Copyright (C) 2002-2013  The DOSBox Team    ',0B3h,0Dh,0Ah
+                DB              0C4h,0C4h,0C4h,0C4h,0BFh,0Dh,0Ah
+                DB              0B3h,'SoftMPU 1.91.M ',0FEh,' Software MPU-401 Emulator     ',0B3h,0Dh,0Ah
+                DB              0B3h,'                                               ',0B3h,0Dh,0Ah
+                DB              0B3h,'Copyright (C) 2022,26 Tronix (MuzCell version) ',0B3h,0Dh,0Ah
+                DB              0B3h,'Copyright (C) 2013-2014  bjt, elianda          ',0B3h,0Dh,0Ah
+                DB              0B3h,'Copyright (C) 2002-2013  The DOSBox Team       ',0B3h,0Dh,0Ah
                 DB              0C0h
                 DB              0C4h,0C4h,0C4h,0C4h,0C4h,0C4h,0C4h,0C4h,0C4h,0C4h
                 DB              0C4h,0C4h,0C4h,0C4h,0C4h,0C4h,0C4h,0C4h,0C4h,0C4h
                 DB              0C4h,0C4h,0C4h,0C4h,0C4h,0C4h,0C4h,0C4h,0C4h,0C4h
                 DB              0C4h,0C4h,0C4h,0C4h,0C4h,0C4h,0C4h,0C4h,0C4h,0C4h,0C4h,0C4h,0C4h
-                DB              0C4h,0D9h,0Dh,0Ah,'$'
+                DB              0C4h,0C4h,0C4h,0C4h,0D9h,0Dh,0Ah,'$'
 NoEMM           DB              '! Error: EMM386 4.46+ or QEMM 7.03+ not detected',0Dh,0Ah,'$'
 EMMError        DB              '! Error: Port trap failed. Please submit a bug report',0Dh,0Ah,'$'
 LoadedError     DB              '! Error: SoftMPU is already loaded',0Dh,0Ah,'$'

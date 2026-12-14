@@ -23,7 +23,7 @@
 ; RTC, SB DMA, DOS exec and IRQ watchdog interrupt handlers
 ;
 
-LocalStackSize  EQU             0100h                   ; 256 byte stack for handlers
+LocalStackSize  EQU             0400h                   ; 1024 byte stack for handlers
 LocalStack      DB              LocalStackSize DUP (?)  ; Declare stack array
 LocalSP         EQU             (OFFSET LocalStack)+LocalStackSize
 
@@ -67,6 +67,7 @@ Int70Handler:   ; Ensure interrupts are disabled, in case something's chained us
                 mov             ax,SEG _DATA
                 mov             ds,ax
                 INVOKE          PIC_Update,false
+		INVOKE          MIDI_VibratoUpdate
                 pop             ds
                 popa
 
@@ -259,6 +260,12 @@ DOSIntHandler:  ; Check for exec call (ah=04Bh,al=00h)
                 in              al,0A1h
                 mov             ah,SBIRQGen
                 or              ah,DelaySysex           ; DelaySysex requires RTC interrupts
+		; MuzCell requires RTC for vibrato updates
+		cmp     OutMode,M_CELL
+		jne     @@CheckRTCEnable
+		or      ah,01h
+
+@@CheckRTCEnable:
                 or              al,01h                  ; Set bit 0 = IRQ 8 (RTC)
                 xor             al,ah
                 jmp             SHORT $+2               ; Short pause

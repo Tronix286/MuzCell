@@ -1,0 +1,342 @@
+MuzCell output for SoftMPU - changelog from the first upstream MIDI.C
+=====================================================================
+
+Upstream : MIDI.C from GitHub (Tronix286/MuzCell, software/SOFTMPU/SRC/MIDI.C),
+           as pasted by the user in two parts (the text ends with
+           "#endif /* if 0 */"). No file hash is available for it. The link
+           itself could not be opened from here.
+Base     : MIDI.C attached to the conversation (74118 bytes, SHA-256
+           e846adabfa69de33346df02d8e10b73fd3e4ceec618d4d5f17477b1c8e584e49).
+           It already contains many changes against upstream (stage A).
+Current  : MCELL patch rev 1.4 (2026-12-14), MIDI.C 83024 bytes,
+           SHA-256 db48d2f8af418139f870403f6b105cbae9879fed817abca86d80f2f6ced31ef8
+           Companion header: mcell.h (period_table[], ratio_hi[], ratio_lo[]).
+Build    : Microsoft C 6.0, small model.
+Status   : rev 1.0 .. 1.2 built and tested on hardware by the user (80386DX-40,
+           EMM386, SoftMPU "output mcell", MPU 330; PX player, Monkey Island).
+           rev 1.4 (tom pitches only) is not built or listened to yet.
+Method   : stage A was written by reading the pasted upstream text against the
+           attached file (no machine diff of upstream); stage B comes from a
+           machine diff of the attached file against the current one.
+
+STAGE A - upstream -> attached base
+===================================
+Upstream behaviour (from the pasted code)
+- Program change is ignored; every note uses one fixed mixer byte
+  (0x28 | octave bits taken from octavetable[]).
+- Pitch: channelpitch (0..16383, centre 8192) is clamped to +127 and used as an
+  index into pitchtable[]; that is index 255 = x1.1215, about +2 semitones, for
+  every note, and the bend wheel has no effect. period = 1021429 / notefreq.
+- Volume: CC7 only scales a value that mcellSound() never uses
+  (mcellSetVolume is empty) - velocity and CC7 do not change the sound.
+- Voices are matched by note number only (note 0 = free); a note-off finds the
+  first voice with that note on any channel. Stealing takes the lowest priority.
+- Drums: only notes 35..44 are mapped (switch); notes 45+ fall back to drum 0
+  value 0. Drum note-off writes 0 to the drum register and cuts the sound.
+  Velocity is ignored.
+- Controllers: only CC7, CC121 and CC123 (both stop all voices of every
+  channel and both drums). No CC1, CC11, CC64, CC68, CC120.
+- SysEx, serial, SB-MIDI and MPU-401 output code is unchanged by the cell work.
+
+Changes already present in the attached base
+- Timbre table for 128 GM programs (TimbreDef: envelope, filter mask, accent
+  bit D3, octave shift), AGAT_DEFAULT_TIMBRE note from the PLAYERR player,
+  current_program[] and program change handling.
+- Pitch fixed: bend is (channelpitch - 8192) / 64 in 1/64 semitone steps
+  (+-2 semitones); period computed by mcellCalcPeriod(), a 16-bit bit-serial
+  division of 1021429 by the frequency (no long-division helper needed).
+- Voice state: active, velocity, effective_note, attack_mixer, release_mixer;
+  mcellNoteOff() writes release_mixer instead of 0; note-off matches channel
+  and note and takes the oldest one; voice stealing by score (0..4).
+- Vibrato from CC1 driven by the RTC (MIDI_VibratoUpdate, vibrato_wave[],
+  vibrato_depth[]); legato footswitch CC68; per-voice detune by rank
+  (detune_table[6]).
+- Drum tables drum_chan / drum_freq / drum_acct with an accent bit (velocity
+  threshold) for all notes 35..59.
+- mcellReset() clears the new voice fields and vibrato/legato state.
+
+STAGE B - attached base -> rev 1.4
+==================================
+Bug fixes
+---------
+- mcellSound(): the QEMM QPI call clobbers AX (present in upstream too), so the high
+  byte of the frequency was lost when QEMM was installed; AX is now saved
+  around the call (the user does not run QEMM, not tested).
+- mcellDrumOff(): for a note that was not playing on either drum the old code
+  still wrote 0 to drum register 0 (DrumIdx defaulted to 0x0e) and cut that
+  drum. Now it returns when the note is not one of the two playing drum notes.
+- Held (pedaled) notes are no longer re-tuned on every note event
+  (mcellUpdateAllVoicePitches() removed).
+
+Size / build (MSC 6)
+--------------------
+- timbres[128]: struct of four bytes per timbre -> one byte per timbre (TB()
+  macro). The timbre values themselves are unchanged (all 128 identical).
+- atten[], freqtable[], pitchtable[256] and mcellCalcPeriod() removed.
+  Period = period_table[note] * ratio (Q15) done in assembler; the table lives
+  in mcell.h (timer clock 1022727 Hz, measured 1.0230 MHz +-0.03%). Pitch
+  ratio comes from two 16 entry tables instead of one 256 entry table.
+  Reason: MSC 6 long multiply/shift helpers are not linked into SoftMPU.
+- Empty mcellSetVolume() and mcellUpdateAllVoicePitches() removed.
+- PlayMsg_MCELL split into mcellHandleNoteOn / mcellHandleController /
+  PlayMsg_MCELL_inner (MSC 6 warning C4203, function too large to optimize).
+- Volume calculation uses 16-bit arithmetic only.
+
+Pitch
+-----
+- Pitch bend +-2 semitones, vibrato (CC1) and detune are summed in 1/64 semitone
+  steps and converted with the Q15 ratio, rounded and clamped to 16 bit.
+- Redundant frequency writes are skipped (last_period).
+- Detune is computed once at note-on (mcellComputeDetune) and stays fixed.
+- Vibrato has a delay (VIB_DELAY_TICKS 20) and a linear fade-in
+  (VIB_RAMP_TICKS 30) counted per note (vib_age).
+
+Envelope, release and decay
+---------------------------
+- MCELL_CLEAN_RELEASE 1: release writes D4=D5=0 (release_mixer = mixer & 0x0F,
+  as the original Agat player does) and note-off is written before every attack,
+  so a new note always gets a real D4 0->1 edge.
+- MCELL_TIMED_DECAY 1: plucked/struck timbres (envelope 2) and the piano get a
+  timed release while the key is still down (the card has no usable "fast, no
+  hold" mode). One tick = 40 RTC counts at 4096 Hz = 9.77 ms; the RTC rate was
+  confirmed by recording (decay times matched the programmed ticks within
+  10-20 ms). Values: piano 150, chromatic percussion 150, guitar 50, bass 60,
+  pizzicato/harp/timpani 40, orchestra hit 30, FX 60, ethnic 50, percussive 25,
+  effects 25, others 0 (sustain); programs 121, 122, 125, 126 never decay.
+- RTC ticks are counted even while the MIDI code is busy; the update is only
+  postponed, so the decay/vibrato/drum times do not stretch with note density.
+- The decay is always written from the RTC handler with plain OUT (no QPI call
+  from interrupt context).
+- Legato notes do not restart the envelope; a voice that already decayed gets
+  its attack written again.
+- Voice stealing: voices kept alive only by the pedal and voices that already
+  decayed are taken first.
+- MCELL_VEL_BRIGHTNESS 1: notes with velocity < 40 lose the HF band if another
+  band remains.
+
+Controllers
+-----------
+- CC11 Expression added; note velocity = CC7 * CC11 * velocity.
+- CC64 Sustain pedal: released keys stay on until pedal up; pressing the same
+  key again frees the old pedaled voice.
+- CC120 (All Sound Off) handled like CC123; both release this channel's voices
+  including pedaled ones.
+- CC121 (Reset All Controllers) also resets expression and sustain and
+  releases pedaled voices.
+- CC7 no longer calls the empty per-voice volume function.
+
+Drums
+-----
+- Drum tables rewritten from MCTEST measurements (generator choice, 8 pitches
+  of the tone channel 64..309 Hz, noise/metallic noise, accent bit D3 with
+  per-drum velocity threshold); drum_freq and drum_acct differ from the
+  original tables for almost all drums.
+- rev 1.4: toms 45, 47, 48, 50 get their own pitches (drum_freq 2, 3, 4, 5);
+  six toms at 64/102/135/172/225/254 Hz instead of four.
+- Retrigger of a running drum: D4 low, MCELL_DRUM_GAP_LOOPS 400 reads of port
+  61h (about 0.4 ms), then D4 high.
+- D4 is cleared again from the RTC handler after MCELL_DRUM_HOLD 10 updates
+  (about 98 ms), so a hit never leaves D4 high for good.
+- Drum note-off only chokes closed and pedal hi-hat (notes 42, 44); other
+  drums play to the end.
+- drum_run[] / drum_hold[] are cleared in mcellReset() and mcellAllDrumOff().
+
+Interrupt safety
+----------------
+- PlayMsg_MCELL sets mcell_busy; MIDI_VibratoUpdate (RTC handler) postpones its
+  work while it is set. mcell_irq makes every port write from the handler a
+  plain OUT.
+
+SysEx
+-----
+- /DELAYSYSEX is ignored for the MuzCell output (it has no SysEx buffer to
+  protect). SysEx is buffered as in the original.
+
+Tried and removed
+-----------------
+- MCELL_DECAY_IN_IRQ switch and its deferred decay path.
+- Skipping SysEx for the card output (Monkey Island reset; the user asked not
+  to bring it back).
+- rev 1.3: per-program decay table taken from an MT-32 reference (15 dB point)
+  - rejected by ear.
+
+
+###############################################################################
+#  РУССКАЯ ВЕРСИЯ / RUSSIAN VERSION (UTF-8)
+###############################################################################
+
+MuzCell: вывод на музыкальную ячейку для SoftMPU - журнал изменений от первого MIDI.C
+=====================================================================================
+
+Исходник : MIDI.C с GitHub (Tronix286/MuzCell, software/SOFTMPU/SRC/MIDI.C),
+           вставленный пользователем в двух частях (текст заканчивается на
+           "#endif /* if 0 */"). Хеша файла нет. Саму ссылку отсюда открыть
+           не удалось.
+База     : MIDI.C из вложения к беседе (74118 байт, SHA-256
+           e846adabfa69de33346df02d8e10b73fd3e4ceec618d4d5f17477b1c8e584e49).
+           Он уже содержит много изменений относительно исходника (этап A).
+Текущая  : MCELL patch rev 1.4 (2026-12-14), MIDI.C 83024 байта,
+           SHA-256 db48d2f8af418139f870403f6b105cbae9879fed817abca86d80f2f6ced31ef8
+           Вспомогательный заголовок: mcell.h (period_table[], ratio_hi[],
+           ratio_lo[]).
+Сборка   : Microsoft C 6.0, малая модель.
+Статус   : rev 1.0 .. 1.2 собраны и проверены пользователем на железе
+           (80386DX-40, EMM386, SoftMPU "output mcell", MPU 330; плеер PX,
+           Monkey Island). rev 1.4 (только высоты томов) ещё не собрана и не
+           прослушана.
+Метод    : этап A составлен чтением вставленного текста рядом с вложенным
+           файлом (машинного сравнения исходника не было); этап B получен
+           машинным сравнением вложенного файла с текущим.
+
+ЭТАП A - исходник -> вложенная база
+===================================
+Поведение исходника (по вставленному коду)
+- Смена программы игнорируется; все ноты играют одним фиксированным байтом
+  микшера (0x28 | биты октавы из octavetable[]).
+- Высота: channelpitch (0..16383, центр 8192) обрезается до +127 и служит
+  индексом в pitchtable[]; это индекс 255 = x1,1215, около +2 полутонов у
+  каждой ноты, а колесо высоты ничего не меняет. period = 1021429 / notefreq.
+- Громкость: CC7 только масштабирует значение, которое mcellSound() не
+  использует (mcellSetVolume пуста), поэтому velocity и CC7 на звук не влияют.
+- Голоса определяются только по номеру ноты (нота 0 = свободно); note-off
+  находит первый голос с такой нотой на любом канале. Угон берёт голос с
+  наименьшим приоритетом.
+- Ударные: размечены только ноты 35..44 (switch); ноты 45 и выше падают на
+  ударный 0 со значением 0. Note-off ударного пишет 0 в регистр и обрывает
+  звук. Velocity игнорируется.
+- Контроллеры: только CC7, CC121 и CC123 (последние два останавливают все
+  голоса всех каналов и оба ударных). Нет CC1, CC11, CC64, CC68, CC120.
+- Код SysEx, serial, SB-MIDI и MPU-401 работой над ячейкой не менялся.
+
+Изменения, уже присутствующие во вложенной базе
+- Таблица тембров для 128 программ GM (TimbreDef: огибающая, маска фильтров,
+  бит акцента D3, сдвиг октавы), заметка AGAT_DEFAULT_TIMBRE из плеера PLAYERR,
+  current_program[] и обработка смены программы.
+- Исправлена высота: изгиб = (channelpitch - 8192) / 64 в шагах 1/64 полутона
+  (+-2 полутона); период считает mcellCalcPeriod() - 16-битное поразрядное
+  деление 1021429 на частоту (вспомогательная функция длинного деления не
+  нужна).
+- Состояние голоса: active, velocity, effective_note, attack_mixer,
+  release_mixer; mcellNoteOff() пишет release_mixer вместо нуля; note-off
+  сопоставляется по каналу и ноте и берёт самый старый голос; угон голосов
+  по оценке (0..4).
+- Вибрато от CC1 от RTC (MIDI_VibratoUpdate, vibrato_wave[], vibrato_depth[]);
+  педаль легато CC68; расстройка голоса по рангу (detune_table[6]).
+- Таблицы ударных drum_chan / drum_freq / drum_acct с битом акцента (порог по
+  velocity) для всех нот 35..59.
+- mcellReset() сбрасывает новые поля голоса и состояние вибрато/легато.
+
+ЭТАП B - вложенная база -> rev 1.4
+==================================
+Исправления
+-----------
+- mcellSound(): вызов QPI в QEMM портит AX (это есть и в исходнике), поэтому
+  при установленном QEMM терялся старший байт частоты; теперь AX сохраняется
+  вокруг вызова (QEMM у пользователя не используется, не проверялось).
+- mcellDrumOff(): для ноты, которая не играла ни на одном ударном, старый
+  код всё равно писал 0 в регистр ударного 0 (DrumIdx по умолчанию 0x0e) и
+  обрывал его. Теперь функция выходит, если нота не принадлежит ни одному из
+  двух играющих ударных.
+- Удерживаемые педалью ноты больше не пересчитывают строй при каждом событии
+  ноты (mcellUpdateAllVoicePitches() удалена).
+
+Размер и сборка (MSC 6)
+-----------------------
+- timbres[128]: структура из четырёх байт на тембр -> один байт на тембр
+  (макрос TB()). Сами значения тембров не изменились (все 128 совпадают).
+- Удалены atten[], freqtable[], pitchtable[256] и mcellCalcPeriod().
+  Период = period_table[нота] * коэффициент (Q15) считается на ассемблере;
+  таблица лежит в mcell.h (тактовая частота таймера 1022727 Гц, измерено
+  1,0230 МГц +-0,03%). Коэффициент высоты берётся из двух таблиц по 16
+  значений вместо одной на 256.
+  Причина: вспомогательные функции длинного умножения/сдвига MSC 6 не
+  линкуются в SoftMPU.
+- Удалены пустые mcellSetVolume() и mcellUpdateAllVoicePitches().
+- PlayMsg_MCELL разбита на mcellHandleNoteOn / mcellHandleController /
+  PlayMsg_MCELL_inner (предупреждение MSC 6 C4203: функция слишком велика
+  для оптимизации).
+- Расчёт громкости использует только 16-битную арифметику.
+
+Высота звука
+------------
+- Изгиб +-2 полутона, вибрато (CC1) и расстройка суммируются в шагах 1/64
+  полутона, переводятся коэффициентом Q15, округляются и ограничиваются 16
+  битами.
+- Лишние записи частоты пропускаются (last_period).
+- Расстройка считается один раз при note-on (mcellComputeDetune) и остаётся
+  неизменной.
+- Вибрато имеет задержку (VIB_DELAY_TICKS 20) и линейное нарастание
+  (VIB_RAMP_TICKS 30), отсчитываемые для каждой ноты (vib_age).
+
+Огибающая, отпускание и затухание
+---------------------------------
+- MCELL_CLEAN_RELEASE 1: отпускание пишет D4=D5=0 (release_mixer = mixer &
+  0x0F, как в оригинальном плеере Агата), а note-off пишется перед каждой
+  атакой, поэтому у новой ноты всегда есть настоящий фронт D4 0->1.
+- MCELL_TIMED_DECAY 1: щипковые/ударные тембры (огибающая 2) и пианино
+  получают отпускание по таймеру при ещё нажатой клавише (у карты нет
+  пригодного режима "быстро, без удержания"). Один тик = 40 отсчётов RTC при
+  4096 Гц = 9,77 мс; частота RTC подтверждена записью (времена затухания
+  совпали с запрограммированными тиками с точностью 10-20 мс). Значения:
+  пианино 150, хроматические ударные 150, гитара 50, бас 60, пиццикато/
+  арфа/литавры 40, оркестровый удар 30, FX 60, этнические 50, ударные
+  мелодические 25, эффекты 25, остальные 0 (без затухания); программы 121,
+  122, 125, 126 не затухают никогда.
+- Тики RTC считаются и пока MIDI-код занят; откладывается только само
+  обновление, поэтому времена затухания/вибрато/ударных не растягиваются от
+  плотности нот.
+- Затухание всегда пишется из обработчика RTC прямым OUT (без вызова QPI из
+  контекста прерывания).
+- Легато-ноты не перезапускают огибающую; голос, который уже затух, получает
+  атаку заново.
+- Угон голосов: первыми берутся голоса, которые держатся только педалью, и
+  уже затухшие.
+- MCELL_VEL_BRIGHTNESS 1: ноты с velocity < 40 теряют верхнюю полосу, если
+  остаётся другая полоса.
+
+Контроллеры
+-----------
+- Добавлен CC11 (экспрессия); громкость ноты = CC7 * CC11 * velocity.
+- CC64 (педаль): отпущенные клавиши звучат до отпускания педали; повторное
+  нажатие той же клавиши освобождает старый голос, удерживаемый педалью.
+- CC120 (All Sound Off) обрабатывается как CC123; оба отпускают голоса этого
+  канала, включая удерживаемые педалью.
+- CC121 (Reset All Controllers) дополнительно сбрасывает экспрессию и педаль
+  и отпускает удерживаемые педалью голоса.
+- CC7 больше не вызывает пустую функцию громкости голоса.
+
+Ударные
+-------
+- Таблицы ударных переписаны по измерениям MCTEST (выбор генератора, 8
+  высот тонального канала 64..309 Гц, шум/металлический шум, бит акцента D3
+  с порогом velocity для каждого ударного); drum_freq и drum_acct отличаются
+  от исходных почти для всех ударных.
+- rev 1.4: томы 45, 47, 48, 50 получили собственные высоты (drum_freq 2, 3,
+  4, 5); шесть томов на 64/102/135/172/225/254 Гц вместо четырёх.
+- Повторный запуск играющего ударного: D4 вниз, MCELL_DRUM_GAP_LOOPS 400
+  чтений порта 61h (около 0,4 мс), затем D4 вверх.
+- D4 снова сбрасывается из обработчика RTC после MCELL_DRUM_HOLD 10
+  обновлений (около 98 мс), поэтому удар никогда не оставляет D4 в единице
+  навсегда.
+- Note-off ударного обрывает только закрытый и педальный хай-хэт (ноты 42,
+  44); остальные ударные доигрывают до конца.
+- drum_run[] / drum_hold[] сбрасываются в mcellReset() и mcellAllDrumOff().
+
+Безопасность прерываний
+-----------------------
+- PlayMsg_MCELL выставляет mcell_busy; MIDI_VibratoUpdate (обработчик RTC)
+  откладывает работу, пока флаг установлен. Флаг mcell_irq делает каждую
+  запись в порт из обработчика прямым OUT.
+
+SysEx
+-----
+- /DELAYSYSEX для вывода на ячейку игнорируется (у неё нет буфера SysEx,
+  который надо защищать). SysEx буферизуется как в исходнике.
+
+Пробовали и убрали
+------------------
+- Переключатель MCELL_DECAY_IN_IRQ и связанный отложенный путь затухания.
+- Пропуск SysEx для вывода на карту (Monkey Island перезагружался;
+  пользователь попросил не возвращать).
+- rev 1.3: таблица затухания по программам по эталону MT-32 (уровень 15 дБ)
+  - отвергнута на слух.
