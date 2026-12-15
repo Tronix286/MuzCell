@@ -8,13 +8,17 @@ Upstream : MIDI.C from GitHub (Tronix286/MuzCell, software/SOFTMPU/SRC/MIDI.C),
 Base     : MIDI.C attached to the conversation (74118 bytes, SHA-256
            e846adabfa69de33346df02d8e10b73fd3e4ceec618d4d5f17477b1c8e584e49).
            It already contains many changes against upstream (stage A).
-Current  : MCELL patch rev 1.4 (2026-12-14), MIDI.C 83024 bytes,
-           SHA-256 db48d2f8af418139f870403f6b105cbae9879fed817abca86d80f2f6ced31ef8
+Current  : MCELL patch rev 1.5 (2026-12-15) = rev 1.4 (2026-12-14, MIDI.C
+           83024 bytes, SHA-256
+           db48d2f8af418139f870403f6b105cbae9879fed817abca86d80f2f6ced31ef8)
+           plus the three edits of rev 1.5 below, made by hand in that file.
+           No MIDI.C of rev 1.5 was produced here, so there is no hash for it.
            Companion header: mcell.h (period_table[], ratio_hi[], ratio_lo[]).
 Build    : Microsoft C 6.0, small model.
 Status   : rev 1.0 .. 1.2 built and tested on hardware by the user (80386DX-40,
            EMM386, SoftMPU "output mcell", MPU 330; PX player, Monkey Island).
            rev 1.4 (tom pitches only) is not built or listened to yet.
+           rev 1.5 (decay values) is not built or listened to yet.
 Method   : stage A was written by reading the pasted upstream text against the
            attached file (no machine diff of upstream); stage B comes from a
            machine diff of the attached file against the current one.
@@ -152,6 +156,40 @@ SysEx
 - /DELAYSYSEX is ignored for the MuzCell output (it has no SysEx buffer to
   protect). SysEx is buffered as in the original.
 
+STAGE C - rev 1.4 -> rev 1.5 (2026-12-15)
+=========================================
+Decay values moved from the CMS output
+--------------------------------------
+Reason: the CMS (SAA1099) output of the same SoftMPU was tuned against a
+reference recording (CMS rev 1.9 .. 1.11, see CHANGELOG_CMS.TXT) and the user
+found the longer piano / chromatic percussion decay good there. The cell has
+no software envelope: the timed release written from the RTC handler after
+"decay ticks" is the only decay it has, so only the tick numbers can be taken
+over, not the CMS sustain levels or release times. Three edits, one tick =
+9.77 ms as before:
+- MCELL_PIANO_DECAY 150 -> 190 (1.5 s -> 1.9 s). The same 190 ticks as the CMS
+  piano. The comment "1.5 s" becomes "1.9 s", and the "PIANO 150" in the file
+  header becomes "PIANO 190".
+- decay_ticks[1] (8-15 chromatic percussion) 150 -> 190. Only programs of this
+  family with envelope 2 use it (celesta, glockenspiel, music box, marimba,
+  xylophone, tubular bells, dulcimer); the vibraphone (11) has envelope 3 and
+  still sustains.
+- Pizzicato strings (program 45): 40 -> 65 ticks (0.4 s -> 0.64 s), as in CMS.
+  decay_ticks[5] is shared by 40-47, so the harp (46) and timpani (47) must
+  stay at 40: in mcellDecayTicks(), in the envelope 2 branch after the check of
+  programs 121, 122, 125, 126, add
+      if (prog_idx == 45) return 65;
+  before the line that reads decay_ticks[].
+Not taken over (on purpose)
+- Guitar 50, bass 60, ethnic 50 ticks: the numbers are equal to the CMS ones,
+  but in CMS they now end at a sustain level (guitar 32..71, bass 65, sitar
+  66 of 127) and not in silence; the cell cuts to the hardware release after
+  the ticks, so these values can only be chosen by ear.
+- CMS release (rel) and sustain level (sus), pair detune and per-program level
+  (gain): there is no equivalent in the cell registers.
+- Not built, not listened to; the numbers are copied from the CMS tuning and
+  are not checked against a recording of the cell.
+
 Tried and removed
 -----------------
 - MCELL_DECAY_IN_IRQ switch and its deferred decay path.
@@ -175,14 +213,18 @@ MuzCell: вывод на музыкальную ячейку для SoftMPU - ж
 База     : MIDI.C из вложения к беседе (74118 байт, SHA-256
            e846adabfa69de33346df02d8e10b73fd3e4ceec618d4d5f17477b1c8e584e49).
            Он уже содержит много изменений относительно исходника (этап A).
-Текущая  : MCELL patch rev 1.4 (2026-12-14), MIDI.C 83024 байта,
-           SHA-256 db48d2f8af418139f870403f6b105cbae9879fed817abca86d80f2f6ced31ef8
+Текущая  : MCELL patch rev 1.5 (2026-12-15) = rev 1.4 (2026-12-14, MIDI.C
+           83024 байта, SHA-256
+           db48d2f8af418139f870403f6b105cbae9879fed817abca86d80f2f6ced31ef8)
+           плюс три правки rev 1.5 ниже, внесённые вручную в этот файл.
+           MIDI.C для rev 1.5 здесь не создавался, поэтому хеша у него нет.
            Вспомогательный заголовок: mcell.h (period_table[], ratio_hi[],
            ratio_lo[]).
 Сборка   : Microsoft C 6.0, малая модель.
 Статус   : rev 1.0 .. 1.2 собраны и проверены пользователем на железе
            (80386DX-40, EMM386, SoftMPU "output mcell", MPU 330; плеер PX,
            Monkey Island). rev 1.4 (только высоты томов) ещё не собрана и не
+           прослушана. rev 1.5 (значения затухания) ещё не собрана и не
            прослушана.
 Метод    : этап A составлен чтением вставленного текста рядом с вложенным
            файлом (машинного сравнения исходника не было); этап B получен
@@ -332,6 +374,40 @@ SysEx
 -----
 - /DELAYSYSEX для вывода на ячейку игнорируется (у неё нет буфера SysEx,
   который надо защищать). SysEx буферизуется как в исходнике.
+
+ЭТАП C - rev 1.4 -> rev 1.5 (2026-12-15)
+========================================
+Значения затухания перенесены из вывода CMS
+-------------------------------------------
+Причина: вывод CMS (SAA1099) того же SoftMPU подгонялся по эталонной записи
+(CMS rev 1.9 .. 1.11, см. CHANGELOG_CMS.TXT), и пользователь нашёл удлинённое
+затухание пианино и хроматических ударных там хорошим. У ячейки нет
+программной огибающей: отпускание по таймеру из обработчика RTC через "тики
+затухания" - единственное затухание, которое у неё есть, поэтому можно взять
+только числа тиков, но не уровни удержания и не отпускания CMS. Три правки,
+один тик = 9,77 мс, как раньше:
+- MCELL_PIANO_DECAY 150 -> 190 (1,5 с -> 1,9 с). Те же 190 тиков, что у
+  пианино CMS. Комментарий "1.5 s" становится "1.9 s", а "PIANO 150" в
+  заголовке файла становится "PIANO 190".
+- decay_ticks[1] (8-15 хроматические ударные) 150 -> 190. Таблицу берут только
+  программы этого семейства с огибающей 2 (челеста, колокольчики, музыкальная
+  шкатулка, маримба, ксилофон, трубчатые колокола, цимбалы); вибрафон (11) имеет
+  огибающую 3 и по-прежнему звучит без затухания.
+- Pizzicato (программа 45): 40 -> 65 тиков (0,4 с -> 0,64 с), как в CMS.
+  decay_ticks[5] общий для 40-47, поэтому арфа (46) и литавры (47) должны
+  остаться на 40: в mcellDecayTicks() в ветке огибающей 2 после проверки
+  программ 121, 122, 125, 126 добавить
+      if (prog_idx == 45) return 65;
+  перед строкой, которая читает decay_ticks[].
+Не перенесено (намеренно)
+- Гитара 50, бас 60, этнические 50 тиков: числа равны числам CMS, но в CMS они
+  теперь заканчиваются на уровне удержания (гитара 32..71, бас 65, ситар 66 из
+  127), а не в тишине; ячейка после тиков переходит к аппаратному отпусканию,
+  поэтому эти значения можно подобрать только на слух.
+- Отпускание CMS (rel), уровень удержания (sus), расстройка пар и уровень
+  программы (gain): в регистрах ячейки аналога нет.
+- Не собрано и не прослушано; числа скопированы из подгонки CMS и не сверялись с
+  записью ячейки.
 
 Пробовали и убрали
 ------------------

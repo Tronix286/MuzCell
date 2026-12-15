@@ -1,10 +1,12 @@
 /*
  * MuzCell (ISA "Muzykalnaya yacheika") output for SoftMPU - MIDI.C
- * MCELL patch rev 1.4 (2026-12-14)
+ * MCELL patch rev 1.5 (2026-12-15)
  * Build: Microsoft C 6.0, small model.  Header: mcell.h
- * Verified on hardware: 80386DX-40, EMM386, SoftMPU "output mcell"
+ * rev 1.4 verified on hardware: 80386DX-40, EMM386, SoftMPU "output mcell"
  * (PX player, Monkey Island).  Settings: MCELL_DRUM_GAP_LOOPS 400,
  * MCELL_DRUM_HOLD 10, MCELL_TIMED_DECAY 1 (PIANO 150, PLUCK 40).
+ * rev 1.5 (not yet tried on hardware): decay times as in CMS rev 1.9:
+ * piano 190, chromatic percussion 190, pizzicato strings 65 ticks.
  */
 /*
  *  Copyright (C) 2002-2013  The DOSBox Team
@@ -95,8 +97,9 @@ typedef int Bits;
    is still down.  0 = sustain until note-off.  MCELL_TIMED_DECAY 0 restores
    the old behaviour. */
 #define MCELL_TIMED_DECAY    1
-#define MCELL_PIANO_DECAY    150   /* 1.5 s */
+#define MCELL_PIANO_DECAY    190   /* 1.9 s (was 150) */
 #define MCELL_PLUCK_DECAY    40    /* 0.4 s fallback */
+#define MCELL_PIZZ_DECAY     65    /* 0.65 s, pizzicato strings only (was 40) */
 
 static char* MIDI_welcome_msg = "\xf0\x41\x10\x16\x12\x20\x00\x00    SoftMPU v1.9    \x24\xf7"; /* SOFTMPU */
 
@@ -409,7 +412,7 @@ static const Bit8u timbres[128] =
    0 = use MCELL_PLUCK_DECAY. */
 static const Bit8u decay_ticks[16] = {
       0,  /*   0-7   Piano (envelope 3, see mcellDecayTicks) */
-    150,  /*   8-15  Chromatic percussion */
+    190,  /*   8-15  Chromatic percussion (was 150) */
       0,  /*  16-23  Organ */
      50,  /*  24-31  Guitar */
      60,  /*  32-39  Bass */
@@ -713,6 +716,10 @@ static Bit8u mcellDecayTicks(Bit8u prog_idx, Bit8u env)
         if (prog_idx == 121 || prog_idx == 122 ||
             prog_idx == 125 || prog_idx == 126)
             return 0;
+
+        /* pizzicato strings: longer than harp and timpani (40-47 family) */
+        if (prog_idx == 45)
+            return MCELL_PIZZ_DECAY;
 
         dt = decay_ticks[prog_idx >> 3];
         if (dt == 0)
