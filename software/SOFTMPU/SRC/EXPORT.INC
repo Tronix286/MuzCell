@@ -4,7 +4,7 @@ option casemap:none
 
 ; Begin of file export.h
 NULL		EQU		0t
-RTCFREQ		EQU		4000t
+RTCFREQ		EQU		1000t
 Bit8u		TYPEDEF		BYTE
 
 Bitu		TYPEDEF		WORD

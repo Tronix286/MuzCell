@@ -29,7 +29,7 @@
 #ifndef EXPORT_H
 
 #define NULL 0 /* SOFTMPU */
-#define RTCFREQ 4000 /* SOFTMPU: RTC interrupt frequency */
+#define RTCFREQ 1000 /* SOFTMPU: RTC interrupt frequency */
 
 typedef unsigned char Bit8u;
 typedef unsigned int Bitu;

@@ -8,17 +8,19 @@ Upstream : MIDI.C from GitHub (Tronix286/MuzCell, software/SOFTMPU/SRC/MIDI.C),
 Base     : MIDI.C attached to the conversation (74118 bytes, SHA-256
            e846adabfa69de33346df02d8e10b73fd3e4ceec618d4d5f17477b1c8e584e49).
            It already contains many changes against upstream (stage A).
-Current  : MCELL patch rev 1.5 (2026-12-15) = rev 1.4 (2026-12-14, MIDI.C
+Current  : MCELL patch rev 1.6 (2026-12-16) = rev 1.4 (2026-12-14, MIDI.C
            83024 bytes, SHA-256
            db48d2f8af418139f870403f6b105cbae9879fed817abca86d80f2f6ced31ef8)
-           plus the three edits of rev 1.5 below, made by hand in that file.
-           No MIDI.C of rev 1.5 was produced here, so there is no hash for it.
+           plus the three edits of rev 1.5 and the RTC edits of rev 1.6 below,
+           made by hand in that file. No MIDI.C of rev 1.5 or 1.6 was produced
+           here, so there is no hash for them.
            Companion header: mcell.h (period_table[], ratio_hi[], ratio_lo[]).
 Build    : Microsoft C 6.0, small model.
 Status   : rev 1.0 .. 1.2 built and tested on hardware by the user (80386DX-40,
            EMM386, SoftMPU "output mcell", MPU 330; PX player, Monkey Island).
-           rev 1.4 (tom pitches only) is not built or listened to yet.
-           rev 1.5 (decay values) is not built or listened to yet.
+           rev 1.4 (tom pitches) and rev 1.5 (decay values) were built and
+           run by the user, who reported that everything works (2026-12-15).
+           rev 1.6 (RTC 1024 Hz) is not built or listened to yet.
 Method   : stage A was written by reading the pasted upstream text against the
            attached file (no machine diff of upstream); stage B comes from a
            machine diff of the attached file against the current one.
@@ -190,6 +192,33 @@ Not taken over (on purpose)
 - Not built, not listened to; the numbers are copied from the CMS tuning and
   are not checked against a recording of the cell.
 
+STAGE D - rev 1.5 -> rev 1.6 (2026-12-16)
+=========================================
+RTC at 1024 Hz instead of 4096 Hz
+---------------------------------
+Reason: the same change was made for the CMS output of SoftMPU (CMS_CHANGELOG,
+rev 1.12): Warcraft II (DOS/4GW, EMM386) with music and digital sound at the
+same time hung on a 386DX-40 with the RTC at 4096 Hz, and the minimal RTC
+handler (only status read and EOI) hung too, so the interrupt rate was the
+issue and not the sound code. On a Pentium MMX 166 it works. The MuzCell
+output uses the RTC for decay, vibrato, drum hold and pedal timing, so the
+tick stays 9.77 ms and only the number of RTC counts per tick changes.
+Edits (the first three are in the SoftMPU sources, not in MIDI.C):
+- Init: RTC rate select "or al,04h" (4096 Hz) -> "or al,06h" (1024 Hz).
+- export.h: RTCFREQ 4000 -> 1000.
+- PIC.C, PIC_Update(true): "mov cx,17" -> "mov cx,65".
+- MIDI.C: "#define VIBRATO_UPDATE_DIV 40" -> "#define VIBRATO_UPDATE_DIV
+  (RTCFREQ/100)" (40 at 4000, 10 at 1000); the counter is a static unsigned
+  char, both values fit.
+- MIDI.C: sysex delay measuring loop "mov bx,17" -> "mov bx,65" (only used
+  with /DELAYSYSEX; for the cell it is ignored, but keep the code consistent).
+- mpu401.c divides by RTCFREQ/1000; below 1000 the quotient is zero, so 1024 Hz
+  is the lowest rate without further edits.
+Unchanged because it is counted in ticks: MCELL_PIANO_DECAY, decay_ticks[],
+VIB_DELAY_TICKS, VIB_RAMP_TICKS, MCELL_DRUM_HOLD (10 updates, about 98 ms).
+Not built, not run. The decay times were measured at 4096 Hz by recording;
+they should be checked once more after the change.
+
 Tried and removed
 -----------------
 - MCELL_DECAY_IN_IRQ switch and its deferred decay path.
@@ -213,18 +242,20 @@ MuzCell: вывод на музыкальную ячейку для SoftMPU - ж
 База     : MIDI.C из вложения к беседе (74118 байт, SHA-256
            e846adabfa69de33346df02d8e10b73fd3e4ceec618d4d5f17477b1c8e584e49).
            Он уже содержит много изменений относительно исходника (этап A).
-Текущая  : MCELL patch rev 1.5 (2026-12-15) = rev 1.4 (2026-12-14, MIDI.C
+Текущая  : MCELL patch rev 1.6 (2026-12-16) = rev 1.4 (2026-12-14, MIDI.C
            83024 байта, SHA-256
            db48d2f8af418139f870403f6b105cbae9879fed817abca86d80f2f6ced31ef8)
-           плюс три правки rev 1.5 ниже, внесённые вручную в этот файл.
-           MIDI.C для rev 1.5 здесь не создавался, поэтому хеша у него нет.
+           плюс три правки rev 1.5 и правки RTC rev 1.6 ниже, внесённые вручную
+           в этот файл. MIDI.C для rev 1.5 и 1.6 здесь не создавался, поэтому
+           хеша у них нет.
            Вспомогательный заголовок: mcell.h (period_table[], ratio_hi[],
            ratio_lo[]).
 Сборка   : Microsoft C 6.0, малая модель.
 Статус   : rev 1.0 .. 1.2 собраны и проверены пользователем на железе
            (80386DX-40, EMM386, SoftMPU "output mcell", MPU 330; плеер PX,
-           Monkey Island). rev 1.4 (только высоты томов) ещё не собрана и не
-           прослушана. rev 1.5 (значения затухания) ещё не собрана и не
+           Monkey Island). rev 1.4 (высоты томов) и rev 1.5 (значения затухания)
+           собраны и запущены пользователем, который сообщил, что всё
+           работает (2026-12-15). rev 1.6 (RTC 1024 Гц) ещё не собрана и не
            прослушана.
 Метод    : этап A составлен чтением вставленного текста рядом с вложенным
            файлом (машинного сравнения исходника не было); этап B получен
@@ -408,6 +439,35 @@ SysEx
   программы (gain): в регистрах ячейки аналога нет.
 - Не собрано и не прослушано; числа скопированы из подгонки CMS и не сверялись с
   записью ячейки.
+
+ЭТАП D - rev 1.5 -> rev 1.6 (2026-12-16)
+========================================
+RTC на 1024 Гц вместо 4096 Гц
+-----------------------------
+Причина: то же изменение сделано для вывода CMS в SoftMPU (CHANGELOG_CMS,
+rev 1.12): Warcraft II (DOS/4GW, EMM386) с музыкой и цифровым звуком
+одновременно зависал на 386DX-40 при RTC на 4096 Гц, причём минимальный
+обработчик RTC (только чтение статуса и EOI) тоже зависал, значит, дело было в
+частоте прерываний, а не в звуковом коде. На Pentium MMX 166 всё работает.
+Вывод на ячейку использует RTC для затухания, вибрато, удержания ударных и
+времени педали, поэтому тик остаётся 9,77 мс, меняется только число отсчётов
+RTC на тик.
+Правки (первые три - в исходниках SoftMPU, не в MIDI.C):
+- Init: выбор частоты RTC "or al,04h" (4096 Гц) -> "or al,06h" (1024 Гц).
+- export.h: RTCFREQ 4000 -> 1000.
+- PIC.C, PIC_Update(true): "mov cx,17" -> "mov cx,65".
+- MIDI.C: "#define VIBRATO_UPDATE_DIV 40" -> "#define VIBRATO_UPDATE_DIV
+  (RTCFREQ/100)" (40 при 4000, 10 при 1000); счётчик - static unsigned char,
+  оба значения помещаются.
+- MIDI.C: цикл отсчёта задержки SysEx "mov bx,17" -> "mov bx,65" (используется
+  только с /DELAYSYSEX; для ячейки он игнорируется, но код оставляем
+  согласованным).
+- mpu401.c делит на RTCFREQ/1000; ниже 1000 частное равно нулю, поэтому 1024 Гц
+  - наименьшая частота без дополнительных правок.
+Не меняется, потому что считается в тиках: MCELL_PIANO_DECAY, decay_ticks[],
+VIB_DELAY_TICKS, VIB_RAMP_TICKS, MCELL_DRUM_HOLD (10 обновлений, около 98 мс).
+Не собрано, не запускалось. Времена затухания измерялись записью при 4096 Гц;
+после изменения их стоит проверить ещё раз.
 
 Пробовали и убрали
 ------------------

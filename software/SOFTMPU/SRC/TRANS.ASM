@@ -559,7 +559,7 @@ EMMOK:          ; Ensure ds=cs
 		mov             al,0Ah                  ; Read status reg A
 		call            ReadRTC
 		and             al,0F0h
-                or              al,04h                  ; Select 4kHz interrupt rate
+                or              al,06h                  ; Select 1kHz interrupt rate
 		shl             ax,8
 		mov             al,0Ah
 		call            WriteRTC

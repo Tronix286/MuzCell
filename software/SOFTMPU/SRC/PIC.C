@@ -140,7 +140,7 @@ void PIC_Update(bool blocking)
                 _asm
                 {
                                 ; Bit 4 of port 061h toggles every 15.085us
-                                mov     cx,17                   ; Assume 4kHz RTC
+                                mov     cx,65                   ; Assume 1kHz RTC
                                 in      al,061h
                                 and     al,010h                 ; Get initial value
                                 mov     bl,al

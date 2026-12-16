@@ -274,10 +274,12 @@ DOSIntHandler:  ; Check for exec call (ah=04Bh,al=00h)
                 ; Now commit our changes
                 pusha
                 push            ds
+		push es
                 mov             ax,SEG _DATA
                 mov             ds,ax
                 INVOKE          MPU401_SetEnableSBIRQ,SBIRQGen
                 INVOKE          MPU401_SetEnableMPUVerFix, MPUVerFix
+		pop es
                 pop             ds
                 popa
 

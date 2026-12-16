@@ -1298,7 +1298,7 @@ static void mcellStartVoice(Bit8u voice)
 }
 
 
-#define VIBRATO_UPDATE_DIV  40
+#define VIBRATO_UPDATE_DIV (RTCFREQ/100)
 static void MIDI_VibratoUpdate_body(void)
 {
     Bit8u ch;
@@ -2235,7 +2235,7 @@ void MIDI_RawOutByte(Bit8u data) {
                                 ; Bit 4 of port 061h toggles every 15.085us
                                 ; Use this to time the remaining sysex delay
                                 mov     ax,MIDI_sysex_delay
-                                mov     bx,17                   ; Assume 4kHz RTC
+                                mov     bx,65                   ; Assume 1kHz RTC
                                 mul     bx                      ; Convert to ticks, result in ax
                                 mov     cx,ax
                                 in      al,061h
