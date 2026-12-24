@@ -30,7 +30,7 @@
 
 #define NULL 0 /* SOFTMPU */
 #define RTCFREQ 1000 /* SOFTMPU: RTC interrupt frequency */
-
+#define MFC_PM_RING 1
 typedef unsigned char Bit8u;
 typedef unsigned int Bitu;
 typedef signed char Bit8s;

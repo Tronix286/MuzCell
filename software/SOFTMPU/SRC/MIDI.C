@@ -202,6 +202,7 @@ static Bit8u chSustain[MAX_TRACKED_CHANNELS];     /* PATCH: CC64 */
 static Bit8u drum_run[2];   /* PATCH: start bit currently high */
 static Bit8u drum_hold[2];  /* PATCH: updates left until D4 is cleared */
 static volatile Bit8u mcell_busy;
+static volatile Bit8u mcell_rawbusy;   /* PATCH: 1 while the main code is inside MIDI_RawOutByte (the ring drain must not interleave with it) */
 static volatile Bit8u mcell_irq;   /* PATCH: 1 while running inside the RTC interrupt handler */                 /* PATCH: IRQ/main guard */
 
 mid_channel mcell_synth[MAX_MCELL_CHANNELS];    // MuzCell synth
@@ -480,6 +481,43 @@ static const Bit8s vibrato_wave[20] = {
      0, 10, 19, 26, 30, 32, 30, 26, 19, 10,
      0,-10,-19,-26,-30,-32,-30,-26,-19,-10
 };
+
+/* v4.54: mailbox for a protected mode port trap (DOS4GW games under HDPMI32i, see MPUPM.C). The PM stub traps ports 330h/331h itself (HDPMI port trap),
+   runs the UART protocol and drops every byte written to 330h into this ring. MFC_Pump() (RTC interrupt, real mode) feeds the bytes into MIDI_RawOutByte().
+   The stub finds the ring by scanning conventional memory for the signature (it is NOT stored as one literal anywhere else). Layout (little endian):
+   +0 signature "IMFCPMR1", +8 head (written by the stub), +10 tail (written here), +12 lost (bytes dropped by the stub when full), +14 data[MFC_PMR_SIZE].
+   Single producer / single consumer, 16 bit indexes: no locking needed. Define MFC_PM_RING in export.h (1 = on). */
+#ifndef MFC_PM_RING
+#define MFC_PM_RING 0
+#endif
+#if MFC_PM_RING
+#define MFC_PMR_SIZE 512u
+extern void MIDI_RawOutByte(Bit8u data);
+static struct
+{
+    char sig[8];
+    volatile unsigned int head;
+    volatile unsigned int tail;
+    volatile unsigned int lost;
+    Bit8u buf[MFC_PMR_SIZE];
+} mfc_pmr = { { 'I', 'M', 'F', 'C', 'P', 'M', 'R', '1' }, 0, 0, 0 };
+static Bit8u mfc_pmr_busy = 0;
+
+static void mfc_pmr_drain(void)         /* RTC interrupt context; at most 8 bytes per tick */
+{
+    unsigned int n = 0, t;
+    if (mfc_pmr_busy || mcell_busy || mcell_rawbusy) return;
+    mfc_pmr_busy = 1;
+    while (mfc_pmr.tail != mfc_pmr.head && n < 8)
+    {
+        t = mfc_pmr.tail;
+        MIDI_RawOutByte(mfc_pmr.buf[t]);        /* mcell_irq is 1 here: plain OUT, no QPI call */
+        mfc_pmr.tail = (t + 1u) & (MFC_PMR_SIZE - 1u);
+        n++;
+    }
+    mfc_pmr_busy = 0;
+}
+#endif
 
 void _fastcall mcellReset(void)
 {
@@ -1385,6 +1423,9 @@ static void MIDI_VibratoUpdate_body(void)
 void MIDI_VibratoUpdate(void)
 {
     mcell_irq = 1;
+#if MFC_PM_RING
+    mfc_pmr_drain();                    /* bytes from the protected mode port trap (MPUPM) */
+#endif
     MIDI_VibratoUpdate_body();
     mcell_irq = 0;
 }
@@ -2226,7 +2267,7 @@ static void FakeAllNotesOff(Bitu chan)
         pChan->next=0;
 }
 
-void MIDI_RawOutByte(Bit8u data) {
+static void MIDI_RawOutByte_inner(Bit8u data) {
         channel* pChan; /* SOFTMPU */
 
         if (midi.sysex.start && MIDI_sysex_delay) {
@@ -2352,6 +2393,19 @@ void MIDI_RawOutByte(Bit8u data) {
                         midi.cmd_pos=1;         //Use Running status
                 }
         }
+}
+
+/* PATCH: the main code and the ring drain (RTC interrupt) share the MIDI parser state; the flag keeps the drain out while the main code is inside */
+void MIDI_RawOutByte(Bit8u data)
+{
+        if (mcell_irq)
+        {
+                MIDI_RawOutByte_inner(data);
+                return;
+        }
+        mcell_rawbusy = 1;
+        MIDI_RawOutByte_inner(data);
+        mcell_rawbusy = 0;
 }
 
 bool MIDI_Available(void)  {

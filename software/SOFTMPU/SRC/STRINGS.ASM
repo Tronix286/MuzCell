@@ -46,7 +46,12 @@ LoadedError     DB              '! Error: SoftMPU is already loaded',0Dh,0Ah,'$'
 
 MCellError        DB              '! Error: MuzCell not detected',0Dh,0Ah,'$'
 MCellSuccessStart DB              0FBh,' MuzCell detected at port ','$'
+IF MFC_PM_RING
+MCellSuccessEnd   DB              0Dh,0Ah
+		DB		0FBh,' With Protected Mode port trap RING buffer',0Dh,0Ah,'$'
+ELSE
 MCellSuccessEnd   DB              0Dh,0Ah,'$'
+ENDIF
 MCellPortNum      DB              '   ','$'
 
 SBErrorStart    DB              '! Error: Sound Blaster not detected at port ','$'

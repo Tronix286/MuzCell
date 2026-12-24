@@ -5,6 +5,7 @@ option casemap:none
 ; Begin of file export.h
 NULL		EQU		0t
 RTCFREQ		EQU		1000t
+MFC_PM_RING		EQU		1t
 Bit8u		TYPEDEF		BYTE
 
 Bitu		TYPEDEF		WORD
